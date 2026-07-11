@@ -1,7 +1,7 @@
 """
 Rocket Launch Tracker — Multi-Display Edition
 Raspberry Pi Zero 2 W | Python 3.13
-Version 1.0.0
+Version 1.2.1
 Date: June 25, 2026
 Created by Matthew Sarvas
 
