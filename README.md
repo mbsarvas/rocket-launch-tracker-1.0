@@ -116,27 +116,13 @@ wget https://raw.githubusercontent.com/mbsarvas/rocket-launch-tracker/main/requi
 ```
 > Replace `YOUR_USERNAME` with your Pi's username. You can check it by running `whoami`.
 
-### 4. Set your username in the script
-
-```bash
-nano rocket_launch_tracker.py
-```
-
-Find this line near the top and change `"pi"` to match your Pi username:
-
-```python
-PI_USER = "pi"   # change this to your username e.g. "mbsarvas"
-```
-
-Save and exit with `Ctrl+X`, then `Y`, then `Enter`.
-
-### 5. Install dependencies
+### 4. Install dependencies
 
 ```bash
 pip install -r requirements.txt --break-system-packages
 ```
 
-### 6. Test the script
+### 5. Test the script
 
 ```bash
 python3 rocket_launch_tracker.py
@@ -255,7 +241,7 @@ When toggled, all displays briefly show the new filter mode and then display upd
 
 | Constant | Default | Description |
 |----------|---------|-------------|
-| `PI_USER` | `"pi"` | Your Pi username — update this before running |
+| `SCRIPT_SUBDIR` | `"rocket-launch-tracker"` | Folder name the script is installed in |
 | `REFRESH_INTERVAL_ANON` | 360 | Refresh interval in seconds (anonymous) |
 | `REFRESH_INTERVAL_AUTH` | 60 | Refresh interval in seconds (with API key) |
 | `TOTAL_SLOTS` | 3 | Number of launch slots to display |

@@ -83,11 +83,13 @@ REFRESH_INTERVAL_AUTH = 60   # authenticated: 60 req/hour → 1 per 60s
 BUTTON_PIN       = 27    # GPIO pin for the Vandenberg filter toggle button
 
 # ── User configuration ─────────────────────────────────────────────────────────
-# !! UPDATE THIS to match your Pi's username !!
-# e.g. if your username is "pi", set PI_USER = "pi"
-PI_USER          = "pi"
+# PI_USER is detected automatically from the current system user — no manual edit needed.
+# Only change SCRIPT_SUBDIR if you installed the script in a different folder name.
+import os as _os
+PI_USER          = _os.environ.get("USER") or _os.environ.get("LOGNAME") or "pi"
+SCRIPT_SUBDIR    = "rocket-launch-tracker"   # folder the script lives in
 API_KEY_FILE     = f"/home/{PI_USER}/ll2_api_key.txt"
-SCRIPT_PATH      = f"/home/{PI_USER}/rocket-launch-tracker/rocket_launch_tracker.py"
+SCRIPT_PATH      = f"/home/{PI_USER}/{SCRIPT_SUBDIR}/rocket_launch_tracker.py"
 
 # ── Auto-update settings ───────────────────────────────────────────────────────
 SCRIPT_VERSION   = "1.2.1"

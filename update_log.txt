@@ -12,6 +12,8 @@ Version 1.2.1 — June 25, 2026
 - Beta Pis check the beta branch on GitHub, stable Pis check the main branch
 - Update channel is shown in the terminal on startup
 - Hold button for 5 seconds during normal operation to display the installed version number on all screens
+- PI_USER is now detected automatically from the system — no manual username edit needed after downloading
+- Added SCRIPT_SUBDIR constant for users who install the script in a differently named folder
 - Improved empty state handling — displays now show descriptive messages instead of "No data"
 - Added specific message when cache is empty due to a silent fetch failure
 - Added specific message when Vandenberg filter is active but no VAFB launches are in cache
