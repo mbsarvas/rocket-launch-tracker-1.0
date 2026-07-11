@@ -6,25 +6,24 @@ Version 1.2.1 — June 25, 2026
 ------------------------------
 - Replaced automatic silent updates with user-confirmed updates via button hold
 - When an update is found displays prompt the user to hold the button for 3 seconds to install or short press to skip
-- A 60 second countdown is shown on the 20x4 display before auto-cancelling
+- Update prompt now stays on screen for 10 minutes before auto-cancelling
 - A progress bar fills on the 16x2 display while the button is held
+- Added beta update channel support — set UPDATE_CHANNEL to "beta" to receive beta updates
+- Beta Pis check the beta branch on GitHub, stable Pis check the main branch
+- Update channel is shown in the terminal on startup
+- Hold button for 5 seconds during normal operation to display the installed version number on all screens
 - Improved empty state handling — displays now show descriptive messages instead of "No data"
 - Added specific message when cache is empty due to a silent fetch failure
 - Added specific message when Vandenberg filter is active but no VAFB launches are in cache
-- Improved GitHub data fetch to handle non-JSON responses, unexpected formats, and empty results
 - Improved API fetch to detect DNS resolution failures separately from general connection errors
 - Empty cache now forces a retry in 30 seconds rather than waiting the full refresh interval
 
 
 Version 1.2.0 — June 24, 2026
 ------------------------------
-- Added GitHub data source — display Pis now fetch launch data from a cached GitHub JSON file
-- Display script tries GitHub data first, falls back to Launch Library 2 API if unavailable
-- Added new fetcher script (launch_display_fetcher.py) for the dedicated fetcher Pi
-- Fetcher Pi calls the API, pushes data to GitHub as launches.json, and drives its own 6 displays
-- All other display Pis read from GitHub — no direct API calls needed, eliminating rate limit concerns
-- GitHub data repo: launch_display_data (public, separate from the script repo)
-- Fetcher Pi requires a GitHub personal access token saved to ~/github_token.txt
+- Increased local launch cache from 20 to allow more launches to be stored for filtering
+- Filter button no longer triggers an API fetch — filtering is now done locally from cache
+- This prevents the button from consuming API rate limit requests
 
 
 Version 1.1.3 — June 02, 2026

@@ -91,8 +91,11 @@ SCRIPT_PATH      = f"/home/{PI_USER}/rocket-launch-tracker/rocket_launch_tracker
 
 # ── Auto-update settings ───────────────────────────────────────────────────────
 SCRIPT_VERSION   = "1.2.1"
+UPDATE_CHANNEL   = "stable"   # change to "beta" to receive beta updates
 GITHUB_RAW_URL   = "https://raw.githubusercontent.com/mbsarvas/rocket-launch-tracker/main/rocket_launch_tracker.py"
-UPDATE_INTERVAL  = 86400   # seconds between update checks (86400 = 24 hours)
+GITHUB_BETA_URL  = "https://raw.githubusercontent.com/mbsarvas/rocket-launch-tracker/beta/rocket_launch_tracker.py"
+UPDATE_INTERVAL       = 86400   # seconds between update checks (86400 = 24 hours)
+VERSION_DISPLAY_HOLD  = 5.0     # seconds to hold button to show version number on displays
 
 # ── API key ──────────────────────────────────────────────────────────────────
 
@@ -113,6 +116,26 @@ def load_api_key() -> str | None:
     except Exception as e:
         print(f"[WARNING] Could not read API key file: {e}")
     return None
+
+
+# ── Version display ──────────────────────────────────────────────────────────
+
+def show_version_on_displays(lcds_16: list, lcds_20: list) -> None:
+    """Show the currently installed version on all displays for 5 seconds."""
+    print(f"[VERSION] Displaying installed version: v{SCRIPT_VERSION} ({UPDATE_CHANNEL} channel)")
+    for entry in lcds_16:
+        write_lines(entry["lcd"], [
+            pad("Version:", 16),
+            pad(f"v{SCRIPT_VERSION}", 16),
+        ], 16)
+    for entry in lcds_20:
+        write_lines(entry["lcd"], [
+            pad("Installed Version:", 20),
+            pad(f"v{SCRIPT_VERSION}", 20),
+            pad(f"Channel: {UPDATE_CHANNEL}", 20),
+            pad("", 20),
+        ], 20)
+    time.sleep(5)
 
 
 # ── Auto-updater ─────────────────────────────────────────────────────────────
@@ -145,7 +168,7 @@ def wait_for_update_confirmation(lcds_16: list, lcds_20: list,
     Returns True if the user confirmed, False if cancelled or timed out.
     """
     HOLD_SECONDS  = 3.0   # how long to hold button to confirm
-    TIMEOUT       = 60    # seconds before auto-cancelling
+    TIMEOUT       = 600   # seconds before auto-cancelling (10 minutes)
 
     for entry in lcds_16:
         write_lines(entry["lcd"], [
@@ -261,9 +284,12 @@ def check_and_apply_update(lcds_16: list, lcds_20: list) -> None:
     """
     Check GitHub for a newer version. If found, prompt the user to confirm
     via button hold before downloading and applying the update.
+    Checks the beta branch if UPDATE_CHANNEL is set to "beta", otherwise main.
     """
-    print(f"[UPDATE] Checking for updates (current version: {SCRIPT_VERSION})...")
-    remote_ver = get_remote_version(GITHUB_RAW_URL)
+    update_url = GITHUB_BETA_URL if UPDATE_CHANNEL == "beta" else GITHUB_RAW_URL
+    channel_label = "beta" if UPDATE_CHANNEL == "beta" else "stable"
+    print(f"[UPDATE] Checking for updates on {channel_label} channel (current version: {SCRIPT_VERSION})...")
+    remote_ver = get_remote_version(update_url)
 
     if remote_ver is None:
         print("[UPDATE] Could not determine remote version — skipping.")
@@ -278,7 +304,7 @@ def check_and_apply_update(lcds_16: list, lcds_20: list) -> None:
         return
 
     try:
-        resp = requests.get(GITHUB_RAW_URL, timeout=20)
+        resp = requests.get(update_url, timeout=20)
         resp.raise_for_status()
         tmp_path = SCRIPT_PATH + ".tmp"
         with open(tmp_path, "w") as f:
@@ -755,6 +781,7 @@ def main():
     print("=" * 52)
     print("  🚀  Rocket Launch Tracker — Multi-Display")
     print(f"  Slots: {TOTAL_SLOTS} | Refresh: {refresh_interval}s ({refresh_source})")
+    print(f"  Update channel: {UPDATE_CHANNEL}")
     print("=" * 52)
 
     # ── Init all LCDs ─────────────────────────────────────────────────────────
@@ -781,6 +808,7 @@ def main():
     last_fetch         = 0
     all_launches       = []   # full cache fetched from API (up to FETCH_COUNT)
     last_update_check  = 0    # timestamp of last GitHub update check
+    _btn_press_start   = 0.0  # tracks when button was pressed for hold detection
     last_button_time   = 0.0      # timestamp of last accepted press
     BUTTON_DEBOUNCE_S  = 1.0      # ignore any press within this many seconds of the last
 
@@ -965,8 +993,15 @@ def main():
                     try:
                         level = lgpio.gpio_read(_gpio_handle, BUTTON_PIN)
                         if level == 0 and BUTTON_LAST_LEVEL == 1:
-                            # Falling edge detected — treat as button press
-                            on_button_press(BUTTON_PIN)
+                            # Falling edge — start timing the press
+                            _btn_press_start = time.time()
+                        elif level == 1 and BUTTON_LAST_LEVEL == 0:
+                            # Rising edge — button released, check hold duration
+                            held = time.time() - _btn_press_start
+                            if held >= VERSION_DISPLAY_HOLD:
+                                show_version_on_displays(lcds_16, lcds_20)
+                            else:
+                                on_button_press(BUTTON_PIN)
                         BUTTON_LAST_LEVEL = level
                     except Exception:
                         pass
