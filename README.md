@@ -21,8 +21,8 @@ If you use **Raspberry Pi Imager** to flash your SD card, it will prompt you to 
 - Physical button to toggle between all launches and Vandenberg SFB launches only
 - Live countdown timer on displays when the API rate limit is reached
 - Auto-refreshes every 60 seconds (with API key) or 6 minutes (anonymous)
+- Automatically checks GitHub for updates every 24 hours with user confirmation required
 - Automatically runs on boot via systemd
-- Falls back to anonymous API access if the API key is missing or invalid
 
 ---
 
@@ -119,9 +119,8 @@ wget https://raw.githubusercontent.com/mbsarvas/rocket-launch-tracker/main/requi
 ### 4. Set your username in the script
 
 ```bash
-nano /home/YOUR_USERNAME/rocket-launch-tracker/rocket_launch_tracker.py
+nano rocket_launch_tracker.py
 ```
-> You should still be inside the `rocket-launch-tracker` folder from the previous step. If not, run `cd /home/YOUR_USERNAME/rocket-launch-tracker` first.
 
 Find this line near the top and change `"pi"` to match your Pi username:
 
@@ -129,12 +128,11 @@ Find this line near the top and change `"pi"` to match your Pi username:
 PI_USER = "pi"   # change this to your username e.g. "mbsarvas"
 ```
 
-Save and exit with `Ctrl+X`, then `Y`, then `Enter`. You can find your username by running `whoami`.
+Save and exit with `Ctrl+X`, then `Y`, then `Enter`.
 
 ### 5. Install dependencies
 
 ```bash
-cd /home/YOUR_USERNAME/rocket-launch-tracker
 pip install -r requirements.txt --break-system-packages
 ```
 
@@ -157,7 +155,7 @@ sudo nano /etc/systemd/system/rockettracker.service
 ```
 > You may be prompted for your password.
 
-Paste the following (update the username and path if needed):
+Paste the following:
 
 ```ini
 [Unit]
@@ -176,7 +174,7 @@ RestartSec=10
 [Install]
 WantedBy=multi-user.target
 ```
-> Replace `YOUR_USERNAME` with your Pi's username (e.g. `pi`, `mbsarvas`). You can check it by running `whoami` in the terminal.
+> Replace `YOUR_USERNAME` with your Pi's username.
 
 Save and exit with `Ctrl+X`, then `Y`, then `Enter`.
 
@@ -235,10 +233,10 @@ To get a higher rate limit (60 requests/hour, one refresh per minute):
 3. Save the key to a plain text file on the Pi:
 
 ```bash
-echo "your_api_key_here" > /home/pi/ll2_api_key.txt
+echo "your_api_key_here" > /home/YOUR_USERNAME/ll2_api_key.txt
 ```
 
-The script will automatically detect the key file on next start and switch to the faster refresh rate. If the key is ever removed or becomes invalid, it falls back to anonymous access automatically — no changes to the script required.
+The script will automatically detect the key file on next start and switch to the faster refresh rate. If the key is ever removed or becomes invalid, it falls back to anonymous access automatically.
 
 ---
 
@@ -247,59 +245,39 @@ The script will automatically detect the key file on next start and switch to th
 | Action | Result |
 |--------|--------|
 | Single press | Toggles between **All Locations** and **Vandenberg SFB only** |
+| Hold 3 seconds | Confirms an update install when prompted |
 
-When toggled, all displays briefly show the new filter mode and then display updated launch data.
+When toggled, all displays briefly show the new filter mode and then display updated launch data. The filter is applied locally from cached data — no API call is made when the button is pressed.
 
 ---
 
 ## Configuration
 
-The following constants at the top of `rocket_launch_tracker.py` can be adjusted:
-
 | Constant | Default | Description |
 |----------|---------|-------------|
-| `REFRESH_INTERVAL_ANON` | 300 | Refresh interval in seconds (anonymous) |
+| `PI_USER` | `"pi"` | Your Pi username — update this before running |
+| `REFRESH_INTERVAL_ANON` | 360 | Refresh interval in seconds (anonymous) |
 | `REFRESH_INTERVAL_AUTH` | 60 | Refresh interval in seconds (with API key) |
 | `TOTAL_SLOTS` | 3 | Number of launch slots to display |
 | `BUTTON_PIN` | 27 | GPIO pin number for the toggle button |
-| `API_KEY_FILE` | `/home/pi/ll2_api_key.txt` | Path to API key file |
-| `PI_USER` | `"pi"` | Your Pi username — update this before running |
-| `GITHUB_RAW_URL` | *(set automatically)* | URL to raw script on GitHub for auto-updates |
-| `UPDATE_INTERVAL` | 86400 | Seconds between update checks (default: 24 hours) |
-
-You can also override the refresh interval at runtime:
-
-```bash
-python3 rocket_launch_tracker.py --refresh 120
-```
+| `UPDATE_INTERVAL` | 86400 | Seconds between auto-update checks (24 hours) |
 
 ---
 
 ## Auto-Update
 
-The script checks GitHub once every 24 hours for a newer version. If a new version is found it downloads it, replaces the local script, and restarts the systemd service automatically — no manual intervention needed.
+The script checks GitHub once every 24 hours for a newer version. When an update is found the displays will prompt you to confirm before installing.
 
-### Setup
+**To confirm:** hold the button for 3 seconds — a progress bar fills on the 16x2 display.
+**To skip:** short press the button or wait 60 seconds for the prompt to auto-cancel.
 
-**1. Set your Pi username in the script**
-
-Open `rocket_launch_tracker.py` and set the `PI_USER` variable to match your Pi's username:
-
-```python
-PI_USER = "pi"   # change this to your username
-```
-
-The `GITHUB_RAW_URL` is already set to the correct repository and does not need to be changed.
-
-**2. Allow the Pi to restart its own service without a password**
-
-The restart command requires sudo. Add a passwordless sudoers rule so the script can restart itself:
+### Allow the Pi to restart its own service without a password
 
 ```bash
 sudo visudo
 ```
 
-Add this line at the bottom (replace `pi` with your username):
+Add this line at the bottom:
 
 ```
 YOUR_USERNAME ALL=(ALL) NOPASSWD: /bin/systemctl restart rockettracker
@@ -308,26 +286,19 @@ YOUR_USERNAME ALL=(ALL) NOPASSWD: /bin/systemctl restart rockettracker
 
 Save and exit.
 
-**3. Publishing an update**
+---
 
-When you want to push a new version to all Pis:
-1. Increment `SCRIPT_VERSION` in the script (e.g. `"1.1.2"` → `"1.1.3"`)
-2. Upload the new script to GitHub
-3. Within 24 hours the Pi will detect the new version, download it, and restart automatically
+## Display Messages
 
-The displays will show the update progress:
-```
-20x4:
-Update Found!
-v1.1.2 -> v1.1.3
-Downloading...
-Restarting soon
-```
-
-### Notes
-- The update check only runs if the Pi has internet access
-- If the download fails, the script logs the error and continues running the current version
-- The old script is replaced atomically (via a temp file) so a failed download never corrupts the running script
+| Message | Cause | Action |
+|---------|-------|--------|
+| `No Internet Connection` | The Pi cannot reach the internet | Check your Wi-Fi connection and router |
+| `API Rate Limited` + countdown | Too many API requests in the last hour | Wait for the countdown to finish — resumes automatically |
+| `No Launch Data` / `Data fetch failed` | Fetch failed without a specific error | Script retries in 30 seconds automatically |
+| `No Vandenberg Launches Found` | Vandenberg filter active but no VAFB launches in cache | Press button to switch to all locations or wait for next refresh |
+| `Update Available` | A new version was found on GitHub | Hold button 3 seconds to install or short press to skip |
+| `Installing Update` | Update confirmed and downloading | Do not power off — Pi restarts automatically |
+| `Update Failed` | Download failed during update | Script continues on current version and retries in 24 hours |
 
 ---
 
@@ -347,7 +318,6 @@ Restarting soon
 - Confirm the button is wired to Pin 13 (GPIO27) and Pin 9 (GND)
 - Check lgpio is installed: `python3 -c "import lgpio; print('OK')"`
 - If not installed run: `pip install lgpio --break-system-packages`
-- Check the terminal for `[BUTTON] Filter toggled` messages when pressing
 
 **Script shows past launches**
 - This can happen if the system clock is wrong — verify with `date`

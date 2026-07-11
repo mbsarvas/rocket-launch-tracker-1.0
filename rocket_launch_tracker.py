@@ -1,8 +1,8 @@
 """
 Rocket Launch Tracker — Multi-Display Edition
 Raspberry Pi Zero 2 W | Python 3.13
-Version 1.1.3
-Date: June 02, 2026
+Version 1.0.0
+Date: June 25, 2026
 Created by Matthew Sarvas
 
 Display layout:
@@ -87,10 +87,10 @@ BUTTON_PIN       = 27    # GPIO pin for the Vandenberg filter toggle button
 # e.g. if your username is "pi", set PI_USER = "pi"
 PI_USER          = "pi"
 API_KEY_FILE     = f"/home/{PI_USER}/ll2_api_key.txt"
-SCRIPT_PATH      = f"/home/{PI_USER}/rocket_launch_tracker.py"
+SCRIPT_PATH      = f"/home/{PI_USER}/rocket-launch-tracker/rocket_launch_tracker.py"
 
 # ── Auto-update settings ───────────────────────────────────────────────────────
-SCRIPT_VERSION   = "1.1.3"
+SCRIPT_VERSION   = "1.2.1"
 GITHUB_RAW_URL   = "https://raw.githubusercontent.com/mbsarvas/rocket-launch-tracker/main/rocket_launch_tracker.py"
 UPDATE_INTERVAL  = 86400   # seconds between update checks (86400 = 24 hours)
 
@@ -136,11 +136,131 @@ def get_remote_version(url: str) -> str | None:
     return None
 
 
+def wait_for_update_confirmation(lcds_16: list, lcds_20: list,
+                                  remote_ver: str) -> bool:
+    """
+    Show an update prompt on all displays and wait up to 60 seconds for input.
+    Hold button (>2s) = confirm update.
+    Short press (<2s) or timeout = cancel.
+    Returns True if the user confirmed, False if cancelled or timed out.
+    """
+    HOLD_SECONDS  = 3.0   # how long to hold button to confirm
+    TIMEOUT       = 60    # seconds before auto-cancelling
+
+    for entry in lcds_16:
+        write_lines(entry["lcd"], [
+            pad("Update Available", 16),
+            pad(f"v{SCRIPT_VERSION}->{remote_ver}", 16),
+        ], 16)
+    for entry in lcds_20:
+        write_lines(entry["lcd"], [
+            pad(f"Update Available!", 20),
+            pad(f"v{SCRIPT_VERSION} -> v{remote_ver}", 20),
+            pad("Hold btn: Install", 20),
+            pad("Short press: Skip", 20),
+        ], 20)
+
+    print(f"[UPDATE] New version v{remote_ver} available.")
+    print(f"[UPDATE] Hold button for {HOLD_SECONDS}s to install, short press to skip.")
+    print(f"[UPDATE] Auto-cancelling in {TIMEOUT}s if no input.")
+
+    deadline      = time.time() + TIMEOUT
+    press_start   = None
+    prev_level    = 1
+
+    while time.time() < deadline:
+        remaining = int(deadline - time.time())
+
+        # Update countdown on displays every second
+        for entry in lcds_20:
+            write_lines(entry["lcd"], [
+                pad(f"Update Available!", 20),
+                pad(f"v{SCRIPT_VERSION} -> v{remote_ver}", 20),
+                pad("Hold btn: Install", 20),
+                pad(f"Skip in: {remaining}s", 20),
+            ], 20)
+
+        # Read button state
+        level = 1
+        if GPIO_AVAILABLE and _gpio_handle is not None:
+            try:
+                level = lgpio.gpio_read(_gpio_handle, BUTTON_PIN)
+            except Exception:
+                pass
+
+        if level == 0 and prev_level == 1:
+            # Button just pressed — start timing
+            press_start = time.time()
+            print("[UPDATE] Button pressed — hold to confirm...")
+
+        elif level == 1 and prev_level == 0 and press_start is not None:
+            # Button released — check how long it was held
+            held = time.time() - press_start
+            press_start = None
+            if held >= HOLD_SECONDS:
+                print("[UPDATE] Hold confirmed — installing update.")
+                for entry in lcds_16:
+                    write_lines(entry["lcd"], [
+                        pad("Installing...", 16),
+                        pad(f"v{remote_ver}", 16),
+                    ], 16)
+                for entry in lcds_20:
+                    write_lines(entry["lcd"], [
+                        pad("Installing Update", 20),
+                        pad(f"v{SCRIPT_VERSION} -> v{remote_ver}", 20),
+                        pad("Please wait...", 20),
+                        pad("", 20),
+                    ], 20)
+                return True
+            else:
+                print("[UPDATE] Short press — update skipped.")
+                for entry in lcds_16:
+                    write_lines(entry["lcd"], [
+                        pad("Update Skipped", 16),
+                        pad("", 16),
+                    ], 16)
+                for entry in lcds_20:
+                    write_lines(entry["lcd"], [
+                        pad("Update Skipped", 20),
+                        pad("", 20),
+                        pad("", 20),
+                        pad("", 20),
+                    ], 20)
+                time.sleep(2)
+                return False
+
+        elif level == 0 and press_start is not None:
+            # Button still held — show progress
+            held = time.time() - press_start
+            bars = int((held / HOLD_SECONDS) * 16)
+            progress = ("█" * bars).ljust(16)
+            for entry in lcds_16:
+                write_lines(entry["lcd"], [
+                    pad("Hold to confirm:", 16),
+                    pad(progress, 16),
+                ], 16)
+
+        prev_level = level
+        time.sleep(0.1)
+
+    # Timed out
+    print("[UPDATE] No input received — update cancelled.")
+    for entry in lcds_16:
+        write_lines(entry["lcd"], [pad("Update Cancelled", 16), pad("Timed out", 16)], 16)
+    for entry in lcds_20:
+        write_lines(entry["lcd"], [
+            pad("Update Cancelled", 20),
+            pad("No input received", 20),
+            pad("", 20),
+            pad("", 20),
+        ], 20)
+    time.sleep(2)
+    return False
+
 def check_and_apply_update(lcds_16: list, lcds_20: list) -> None:
     """
-    Compare remote version against SCRIPT_VERSION.
-    If a newer version is found, download the new script, replace this file,
-    and restart via systemd so the new version takes over cleanly.
+    Check GitHub for a newer version. If found, prompt the user to confirm
+    via button hold before downloading and applying the update.
     """
     print(f"[UPDATE] Checking for updates (current version: {SCRIPT_VERSION})...")
     remote_ver = get_remote_version(GITHUB_RAW_URL)
@@ -153,50 +273,28 @@ def check_and_apply_update(lcds_16: list, lcds_20: list) -> None:
         print(f"[UPDATE] Already up to date (v{SCRIPT_VERSION}).")
         return
 
-    print(f"[UPDATE] New version found: v{remote_ver}. Downloading...")
-
-    # Show update message on all displays
-    for entry in lcds_16:
-        write_lines(entry["lcd"], [
-            pad("Updating...", 16),
-            pad(f"v{SCRIPT_VERSION}->v{remote_ver}", 16),
-        ], 16)
-    for entry in lcds_20:
-        write_lines(entry["lcd"], [
-            pad("Update Found!", 20),
-            pad(f"v{SCRIPT_VERSION} -> v{remote_ver}", 20),
-            pad("Downloading...", 20),
-            pad("Restarting soon", 20),
-        ], 20)
+    # Ask user to confirm before installing
+    if not wait_for_update_confirmation(lcds_16, lcds_20, remote_ver):
+        return
 
     try:
         resp = requests.get(GITHUB_RAW_URL, timeout=20)
         resp.raise_for_status()
-        new_script = resp.text
-
-        # Write new script to a temp file first, then atomically replace
         tmp_path = SCRIPT_PATH + ".tmp"
         with open(tmp_path, "w") as f:
-            f.write(new_script)
+            f.write(resp.text)
         os.replace(tmp_path, SCRIPT_PATH)
         print(f"[UPDATE] Script updated to v{remote_ver}. Restarting service...")
-
-        # Restart via systemd — this process will be killed and relaunched cleanly
         subprocess.run(["sudo", "systemctl", "restart", "rockettracker"], check=False)
 
     except Exception as e:
         print(f"[UPDATE] Update failed: {e}")
         for entry in lcds_16:
-            write_lines(entry["lcd"], [
-                pad("Update Failed", 16),
-                pad("See terminal", 16),
-            ], 16)
+            write_lines(entry["lcd"], [pad("Update Failed", 16), pad("See terminal", 16)], 16)
         for entry in lcds_20:
             write_lines(entry["lcd"], [
-                pad("Update Failed!", 20),
-                pad(str(e)[:20],     20),
-                pad("Continuing...", 20),
-                pad("",              20),
+                pad("Update Failed!", 20), pad(str(e)[:20], 20),
+                pad("Continuing...", 20),  pad("", 20),
             ], 20)
         time.sleep(3)
 
@@ -367,14 +465,20 @@ def _do_fetch(page_limit: int, headers: dict):
             return [], retry_after
         resp.raise_for_status()
         return resp.json().get("results", []), None
-    except requests.exceptions.ConnectionError:
-        print("[ERROR] No internet connection.")
+    except requests.exceptions.ConnectionError as e:
+        if "NameResolutionError" in str(type(e).__mro__[1].__name__) or "getaddrinfo" in str(e).lower():
+            print("[ERROR] DNS resolution failed — cannot resolve API hostname.")
+        else:
+            print("[ERROR] No internet connection.")
         return _ERR_NO_INTERNET, None
     except requests.exceptions.Timeout:
         print("[ERROR] Request timed out.")
         return _ERR_OTHER, None
     except requests.exceptions.HTTPError as e:
         print(f"[ERROR] HTTP {e.response.status_code}")
+        return _ERR_OTHER, None
+    except ValueError:
+        print("[ERROR] API returned unexpected non-JSON response.")
         return _ERR_OTHER, None
     except Exception as e:
         print(f"[ERROR] {e}")
@@ -607,7 +711,7 @@ def show_startup(lcds_16: list, lcds_20: list) -> None:
     for e in lcds_20:
         write_lines(e["lcd"], [
             center("Rocket Launch", 20),
-            center("Tracker v1.1.3", 20),
+            center("Tracker v1.2.1", 20),
             center("By Matthew Sarvas", 20),
             center("Fetching data...", 20),
         ], 20)
@@ -728,7 +832,7 @@ def main():
                 last_update_check = time.time()
                 check_and_apply_update(lcds_16, lcds_20)
 
-            # ── API fetch (only on timer expiry, not on button press) ──────────
+            # ── Fetch data from Launch Library 2 API ───────────────────────────
             if now - last_fetch >= refresh_interval or not all_launches:
                 ts = datetime.now().strftime("%H:%M:%S")
                 print(f"\n[{ts}] Fetching {FETCH_COUNT} launches from API...")
@@ -782,7 +886,7 @@ def main():
 
                 all_launches = [parse_launch(r) for r in raw_list]
                 last_fetch   = time.time()
-                print(f"  OK {len(all_launches)} launches cached locally.\n")
+                print(f"  OK {len(all_launches)} launches loaded.\n")
 
             # ── Apply filter locally from cache (no API call) ──────────────────
             if current_filter:
@@ -794,6 +898,44 @@ def main():
                 filtered = all_launches
 
             launches = filtered[:TOTAL_SLOTS]
+
+            # ── Handle empty states with descriptive messages ──────────────────
+            if not all_launches:
+                # Cache is completely empty — fetch failed without a specific error
+                print(f"[{datetime.now().strftime('%H:%M:%S')}] WARNING: No launch data in cache — fetch may have failed silently.")
+                for entry in lcds_16:
+                    write_lines(entry["lcd"], [
+                        pad("No Launch Data", 16),
+                        pad("Retrying soon", 16),
+                    ], 16)
+                for entry in lcds_20:
+                    write_lines(entry["lcd"], [
+                        pad("No Launch Data", 20),
+                        pad("Data fetch failed.", 20),
+                        pad("Check connection", 20),
+                        pad("Retrying shortly", 20),
+                    ], 20)
+                last_fetch = 0   # force retry on next loop
+                time.sleep(30)
+                continue
+
+            if current_filter and not filtered:
+                # Filter is active but no Vandenberg launches in cache
+                print(f"[{datetime.now().strftime('%H:%M:%S')}] No Vandenberg launches in current cache.")
+                for entry in lcds_16:
+                    write_lines(entry["lcd"], [
+                        pad("No VAFB Launches", 16),
+                        pad("In cache", 16),
+                    ], 16)
+                for entry in lcds_20:
+                    write_lines(entry["lcd"], [
+                        pad("No Vandenberg", 20),
+                        pad("Launches Found", 20),
+                        pad("In current cache.", 20),
+                        pad("Try all locations", 20),
+                    ], 20)
+                # Don't force a re-fetch — the data is fine, just no VAFB launches right now
+                # Fall through to sleep so displays update again next cycle
 
             # ── Write each slot to its paired displays ─────────────────────────
             mode_label = " [VAFB]" if current_filter else ""
