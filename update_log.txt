@@ -13,6 +13,7 @@ Version 1.2.1 — June 25, 2026
 - Update channel is shown in the terminal on startup
 - Hold button for 5 seconds during normal operation to display the installed version number on all screens
 - PI_USER is now detected automatically from the system — no manual username edit needed after downloading
+- No Internet Connection screen now shows the Pi's local IP address and MAC address for easier network troubleshooting
 - Added SCRIPT_SUBDIR constant for users who install the script in a differently named folder
 - Improved empty state handling — displays now show descriptive messages instead of "No data"
 - Added specific message when cache is empty due to a silent fetch failure

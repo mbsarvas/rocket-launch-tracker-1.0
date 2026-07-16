@@ -278,7 +278,7 @@ Save and exit.
 
 | Message | Cause | Action |
 |---------|-------|--------|
-| `No Internet Connection` | The Pi cannot reach the internet | Check your Wi-Fi connection and router |
+| `No Internet Connection` + IP + MAC | The Pi cannot reach the internet | Check your Wi-Fi connection and router — the IP and MAC address are shown to help identify the Pi on your network |
 | `API Rate Limited` + countdown | Too many API requests in the last hour | Wait for the countdown to finish — resumes automatically |
 | `No Launch Data` / `Data fetch failed` | Fetch failed without a specific error | Script retries in 30 seconds automatically |
 | `No Vandenberg Launches Found` | Vandenberg filter active but no VAFB launches in cache | Press button to switch to all locations or wait for next refresh |

@@ -757,6 +757,31 @@ def clear_all(lcds_16: list, lcds_20: list) -> None:
                 pass
 
 
+# ── Network info ─────────────────────────────────────────────────────────────
+
+def get_network_info() -> tuple[str, str]:
+    """Return (ip_address, mac_address) for display on no-internet screens."""
+    import subprocess
+    ip  = "IP: Unknown"
+    mac = "MAC: Unknown"
+    try:
+        ip_raw = subprocess.check_output(["hostname", "-I"], timeout=3).decode().strip()
+        first_ip = ip_raw.split()[0] if ip_raw else "Unknown"
+        ip = f"IP:{first_ip}"
+    except Exception:
+        pass
+    try:
+        with open("/sys/class/net/wlan0/address") as f:
+            mac = f"MAC:{f.read().strip()}"
+    except Exception:
+        try:
+            with open("/sys/class/net/eth0/address") as f:
+                mac = f"MAC:{f.read().strip()}"
+        except Exception:
+            pass
+    return ip, mac
+
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 def main():
@@ -870,17 +895,18 @@ def main():
 
                 if no_internet:
                     print(f"  ERROR: No internet. Showing message on displays.")
+                    ip, mac = get_network_info()
                     for entry in lcds_16:
                         write_lines(entry["lcd"], [
                             pad("No Internet", 16),
-                            pad("Connection", 16),
+                            pad(ip, 16),
                         ], 16)
                     for entry in lcds_20:
                         write_lines(entry["lcd"], [
                             pad("No Internet Connection", 20),
-                            pad("Check network and",     20),
-                            pad("restart if needed.",    20),
-                            pad("Retrying shortly...",   20),
+                            pad(ip,                       20),
+                            pad(mac,                      20),
+                            pad("Retrying shortly...",    20),
                         ], 20)
                     time.sleep(30)
                     last_fetch = 0
